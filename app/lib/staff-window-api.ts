@@ -1,0 +1,63 @@
+import "server-only";
+
+import {
+  authenticate,
+  enforceRateLimit,
+  QueueApiError,
+  queueError,
+  queueNoContent,
+  readBigintId,
+  readJson,
+  throwRpcError,
+} from "@/app/lib/queue-api";
+
+export type WindowContext = { params: Promise<{ id: string }> };
+
+export async function updateWindow(request: Request, { params }: WindowContext) {
+  try {
+    const { user, db } = await authenticate(request);
+    const windowId = readBigintId((await params).id, "windowId");
+    const { status } = await readJson(request);
+    if (status !== "available" && status !== "closed") {
+      throw new QueueApiError(400, "invalid_status", "Use available or closed.");
+    }
+
+    const { error } = await db.rpc("set_window_status", {
+      p_window: windowId,
+      p_user: user.id,
+      p_status: status,
+    });
+    if (error) throwRpcError(error);
+    return queueNoContent();
+  } catch (error) {
+    return queueError(error, "PATCH /api/staff/windows/[id]");
+  }
+}
+
+export async function actOnWindow(
+  request: Request,
+  { params }: WindowContext,
+  action: "done" | "skip" | "recall",
+) {
+  try {
+    const { user, db } = await authenticate(request);
+    const windowId = readBigintId((await params).id, "windowId");
+    const { ticketId } = await readJson(request);
+    const args = {
+      p_window: windowId,
+      p_user: user.id,
+      p_ticket: readBigintId(ticketId, "ticketId"),
+    };
+
+    if (action !== "recall") {
+      await enforceRateLimit(db, `window:release:staff:${user.id}`, 30);
+    }
+    const { error } = action === "recall"
+      ? await db.rpc("recall_window", args)
+      : await db.rpc("release_window", { ...args, p_action: action });
+    if (error) throwRpcError(error);
+    return queueNoContent();
+  } catch (error) {
+    return queueError(error, `POST /api/staff/windows/[id]/${action}`);
+  }
+}
