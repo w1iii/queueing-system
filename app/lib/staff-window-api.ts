@@ -17,19 +17,15 @@ export async function updateWindow(request: Request, { params }: WindowContext) 
   try {
     const { user, db } = await authenticate(request);
     const windowId = readBigintId((await params).id, "windowId");
-    const { status, requireClaim } = await readJson(request);
+    const { status } = await readJson(request);
     if (status !== "available" && status !== "closed") {
       throw new QueueApiError(400, "invalid_status", "Use available or closed.");
     }
-    if (requireClaim !== undefined && typeof requireClaim !== "boolean") {
-      throw new QueueApiError(400, "invalid_body", "requireClaim must be a boolean.");
-    }
-
     const { error } = await db.rpc("set_window_status", {
       p_window: windowId,
       p_user: user.id,
       p_status: status,
-      p_require_claim: requireClaim ?? false,
+      p_require_claim: true,
     });
     if (error) throwRpcError(error);
     return queueNoContent();
