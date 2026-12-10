@@ -6,21 +6,34 @@ export type StaffProfile = {
 };
 
 export class StaffRequestError extends Error {
-  constructor(readonly status: number) {
-    super(`Staff request failed (${status})`);
+  constructor(readonly status: number, message = `Staff request failed (${status})`) {
+    super(message);
   }
 }
 
-export async function staffRequest<T>(path: string, token: string, signal?: AbortSignal): Promise<T> {
+export async function staffRequest<T>(
+  path: string,
+  token: string,
+  options: { signal?: AbortSignal; method?: "POST" | "PATCH"; body?: object } = {},
+): Promise<T> {
   const response = await fetch(path, {
-    headers: { Authorization: `Bearer ${token}` },
+    method: options.method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(options.body && { "Content-Type": "application/json" }),
+    },
     cache: "no-store",
-    signal,
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    signal: options.signal,
   });
-  if (!response.ok) throw new StaffRequestError(response.status);
+  if (!response.ok) {
+    const error = await response.json().catch(() => null);
+    throw new StaffRequestError(response.status, typeof error?.message === "string" ? error.message : undefined);
+  }
+  if (response.status === 204) return undefined as T;
   return response.json();
 }
 
 export function getStaffProfile(token: string, signal?: AbortSignal) {
-  return staffRequest<StaffProfile>("/api/staff/me", token, signal);
+  return staffRequest<StaffProfile>("/api/staff/me", token, { signal });
 }

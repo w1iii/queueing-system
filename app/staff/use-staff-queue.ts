@@ -1,0 +1,122 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getBrowserSupabase } from "@/app/lib/supabase";
+import { StaffRequestError, staffRequest } from "./staff-session";
+import type { StaffQueueSnapshot } from "./staff-queue-types";
+
+async function accessToken() {
+  const { data, error } = await getBrowserSupabase().auth.getSession();
+  if (error) throw error;
+  if (!data.session) throw new StaffRequestError(401);
+  return data.session.access_token;
+}
+
+const refreshInterval = 10_000;
+
+export function useStaffQueue(path: string) {
+  const router = useRouter();
+  const [data, setData] = useState<StaffQueueSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const refreshRef = useRef<(() => Promise<void>) | null>(null);
+
+  useEffect(() => {
+    const lifetime = new AbortController();
+    let request: AbortController | undefined;
+    let unsubscribe: (() => void) | undefined;
+
+    function signedOut() {
+      lifetime.abort();
+      request?.abort();
+      setData(null);
+      setError(null);
+      router.replace("/staff/login");
+    }
+
+    async function load(force = false) {
+      if (lifetime.signal.aborted || (request && !force)) return;
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+
+      try {
+        if (!unsubscribe) {
+          const { data: { subscription } } = getBrowserSupabase().auth.onAuthStateChange((event) => {
+            if (event === "SIGNED_OUT") signedOut();
+          });
+          unsubscribe = () => subscription.unsubscribe();
+        }
+        const token = await accessToken();
+        const snapshot = await staffRequest<StaffQueueSnapshot>(path, token, { signal: controller.signal });
+        if (!controller.signal.aborted) {
+          setData(snapshot);
+          setError(null);
+        }
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        if (cause instanceof StaffRequestError && cause.status === 401) {
+          signedOut();
+          return;
+        }
+        if (cause instanceof StaffRequestError && [400, 403, 404].includes(cause.status)) {
+          setData(null);
+          setError(cause.status === 403 ? "You don’t have access to this queue." : cause.message);
+        } else {
+          setError("Couldn’t refresh the queue. Try again.");
+        }
+      } finally {
+        if (request === controller) request = undefined;
+      }
+    }
+
+    function refreshVisible() {
+      if (document.visibilityState === "visible") void load();
+    }
+
+    refreshRef.current = () => load(true);
+    void load();
+    const timer = window.setInterval(refreshVisible, refreshInterval);
+    document.addEventListener("visibilitychange", refreshVisible);
+
+    return () => {
+      lifetime.abort();
+      request?.abort();
+      unsubscribe?.();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      refreshRef.current = null;
+    };
+  }, [path, router]);
+
+  const refresh = useCallback(() => refreshRef.current?.() ?? Promise.resolve(), []);
+  return { data, error, refresh };
+}
+
+export function useWindowCommand(refresh: () => Promise<void>) {
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const running = useRef(false);
+
+  async function run(key: string, path: string, method: "POST" | "PATCH", body: object, successMessage?: string) {
+    if (running.current) return;
+    running.current = true;
+    setPending(key);
+    setError(null);
+    setMessage(null);
+    try {
+      await staffRequest<void>(path, await accessToken(), { method, body });
+      setMessage(successMessage ?? null);
+    } catch (cause) {
+      setError(cause instanceof StaffRequestError && ![401, 500].includes(cause.status)
+        ? cause.message : "Couldn’t update the window. Try again.");
+    } finally {
+      await refresh();
+      running.current = false;
+      setPending(null);
+    }
+  }
+
+  return { pending, error, message, run };
+}

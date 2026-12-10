@@ -1,165 +1,83 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { getBrowserSupabase } from "@/app/lib/supabase";
-import { getStaffProfile, staffRequest, StaffRequestError, type StaffProfile } from "./staff-session";
+import type { StaffWindow } from "./staff-queue-types";
+import { primaryButton, QueueError, secondaryButton, smallLabel, StaffIcon, ticketNumber } from "./staff-queue-ui";
 import styles from "./staff.module.css";
+import { useStaffQueue, useWindowCommand } from "./use-staff-queue";
 
-type Office = { id: number; name: string };
-type Ticket = { number: number; student_id: string };
-type PortalState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; profile: StaffProfile; offices: Office[] };
-type QueueState =
-  | { status: "loading" }
-  | { status: "error"; message: string }
-  | { status: "ready"; tickets: Ticket[] };
-
-const actionClass = "rounded-full border border-(--staff-primary) px-4 py-2 text-sm font-semibold text-(--staff-primary) hover:bg-(--staff-field) focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60";
-
-function WaitingList({ officeId }: { officeId: number }) {
-  const router = useRouter();
-  const [queue, setQueue] = useState<QueueState>({ status: "loading" });
-  const [refresh, setRefresh] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function load() {
-      try {
-        const { data, error } = await getBrowserSupabase().auth.getSession();
-        if (error) throw error;
-        if (!data.session) throw new StaffRequestError(401);
-        if (controller.signal.aborted) return;
-
-        const tickets = await staffRequest<Ticket[]>(
-          `/api/staff/queue?serviceId=${officeId}`,
-          data.session.access_token,
-          controller.signal,
-        );
-        if (!controller.signal.aborted) setQueue({ status: "ready", tickets });
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        if (error instanceof StaffRequestError && error.status === 401) {
-          setQueue({ status: "loading" });
-          router.replace("/staff/login");
-          return;
-        }
-        const message = error instanceof StaffRequestError && error.status === 403
-          ? "You no longer have access to this queue."
-          : "Couldn’t load the waiting list. Try refreshing.";
-        setQueue({ status: "error", message });
-      }
-    }
-
-    void load();
-    return () => controller.abort();
-  }, [officeId, refresh, router]);
+function WindowCard({ window, officeOpen, displayName, actionsDisabled, pending, onCommand }: {
+  window: StaffWindow;
+  officeOpen: boolean;
+  displayName: string | null;
+  actionsDisabled: boolean;
+  pending: string | null;
+  onCommand: (id: string, action: "occupy" | "release") => void;
+}) {
+  const paused = window.occupied && window.status === "closed";
+  const status = paused ? "Paused" : window.occupied ? "Occupied" : officeOpen ? "Available" : "Closed";
+  const manager = window.manager ?? (window.isMine ? displayName : null)
+    ?? (window.occupied ? "Not recorded" : "Unassigned");
 
   return (
-    <section aria-labelledby="staff-waiting-title" className="rounded-2xl border border-(--staff-outline) bg-white p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 id="staff-waiting-title" className={`${styles.heading} text-xl font-semibold`}>Waiting list</h2>
-        <button
-          type="button"
-          disabled={queue.status === "loading"}
-          onClick={() => {
-            setQueue({ status: "loading" });
-            setRefresh((value) => value + 1);
-          }}
-          className={actionClass}
-        >
-          Refresh queue
-        </button>
+    <article className={`${styles.ticket} ${window.occupied ? "border-2 border-(--staff-primary)" : `${styles.idleTicket} border border-(--staff-outline)`} relative flex h-full min-w-0 flex-col justify-between gap-6 rounded-2xl bg-white px-6 py-8`}>
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">Window {window.number}</h2>
+        <span className={`${smallLabel} inline-flex items-center gap-1 rounded-full px-2 py-1 ${status === "Occupied" ? "bg-(--staff-highlight) text-(--staff-primary)" : "bg-(--staff-container) text-(--staff-muted)"}`}>
+          {status === "Occupied" && <span aria-hidden="true" className="size-2 rounded-full bg-(--staff-primary)" />}
+          {status}
+        </span>
+      </header>
+
+      <div className="flex flex-col gap-1 py-2">
+        <span className={`${smallLabel} text-(--staff-muted) uppercase`}>Now Serving</span>
+        <p className={`${styles.heading} text-[32px]/9 font-bold tracking-[-0.75px] tabular-nums ${!window.ticket ? "text-(--staff-muted)" : ""}`}>
+          {window.ticket ? ticketNumber(window.ticket.number) : "—"}
+        </p>
+        <p className={`${window.ticket ? styles.mono : ""} text-sm/5 wrap-break-word text-(--staff-muted)`}>
+          {window.ticket ? `ID ${window.ticket.studentId}` : paused ? "Window paused" : window.occupied ? "No active ticket" : officeOpen ? "Ready for staff assignment" : "Office closed"}
+        </p>
       </div>
-      {queue.status === "loading" && <p role="status">Loading the waiting list…</p>}
-      {queue.status === "error" && <p role="alert" className="text-(--staff-error)">{queue.message}</p>}
-      {queue.status === "ready" && (
-        queue.tickets.length === 0 ? <p className="text-(--staff-muted)">No students are waiting.</p> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-(--staff-outline) text-(--staff-muted)">
-                <tr><th scope="col" className="py-2 pr-4">Ticket</th><th scope="col" className="py-2">Student ID</th></tr>
-              </thead>
-              <tbody className="divide-y divide-(--staff-outline)">
-                {queue.tickets.map((ticket) => (
-                  <tr key={ticket.number}>
-                    <td className="py-2 pr-4 font-semibold">#{ticket.number}</td>
-                    <td className="py-2">{ticket.student_id}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )
-      )}
-    </section>
+
+      <footer className="flex flex-wrap items-start justify-between gap-2 border-t border-dashed border-(--staff-outline) pt-4">
+        <div className="flex min-w-0 flex-col">
+          <span className={`${smallLabel} text-(--staff-muted) uppercase`}>Manager</span>
+          <span className={`wrap-break-word font-semibold ${window.occupied ? "" : "text-(--staff-muted)"}`}>{manager}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {window.occupied && (
+            <Link href={`/staff/windows/${window.id}`} aria-label={`Console for Window ${window.number}`} className={`${smallLabel} inline-flex items-center gap-1 rounded text-(--staff-primary) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2`}>
+              Console <StaffIcon name="forward" />
+            </Link>
+          )}
+          {window.isMine && (
+            <button type="button" aria-label={`Release Window ${window.number}`} className={`${secondaryButton} ${smallLabel} px-3 py-1`} disabled={actionsDisabled || !!window.ticket} title={window.ticket ? "Finish or skip the active ticket before releasing." : undefined} onClick={() => onCommand(window.id, "release")}>
+              {pending === `${window.id}:release` ? "Releasing…" : "Release"}
+            </button>
+          )}
+          {window.canOccupy && (
+            <button type="button" aria-label={`Occupy Window ${window.number}`} className={`${primaryButton} ${smallLabel} py-1`} disabled={actionsDisabled} onClick={() => onCommand(window.id, "occupy")}>
+              {pending === `${window.id}:occupy` ? "Occupying…" : "Occupy"}
+            </button>
+          )}
+        </div>
+      </footer>
+    </article>
   );
 }
 
-export default function StaffPortal() {
+export default function StaffPortal({ officeId }: { officeId: string | null }) {
   const router = useRouter();
-  const [portal, setPortal] = useState<PortalState>({ status: "loading" });
-  const [refresh, setRefresh] = useState(0);
-  const [selectedOffice, setSelectedOffice] = useState<number | null>(null);
+  const path = `/api/staff/dashboard${officeId ? `?serviceId=${encodeURIComponent(officeId)}` : ""}`;
+  const { data, error, refresh } = useStaffQueue(path);
+  const command = useWindowCommand(refresh);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(false);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let unsubscribe: (() => void) | undefined;
-
-    async function load() {
-      try {
-        const supabase = getBrowserSupabase();
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-          if (event === "SIGNED_OUT") {
-            controller.abort();
-            setPortal({ status: "loading" });
-            router.replace("/staff/login");
-          }
-        });
-        unsubscribe = () => subscription.unsubscribe();
-
-        const { data, error } = await supabase.auth.getSession();
-        if (error) throw error;
-        if (!data.session) throw new StaffRequestError(401);
-        if (controller.signal.aborted) return;
-        const profile = await getStaffProfile(data.session.access_token, controller.signal);
-
-        let offices: Office[] = [];
-        if (profile.role === "admin") {
-          const result = await supabase
-            .from("services")
-            .select("id,name")
-            .order("name")
-            .abortSignal(controller.signal);
-          if (result.error) throw result.error;
-          offices = result.data ?? [];
-        }
-
-        if (!controller.signal.aborted) setPortal({ status: "ready", profile, offices });
-      } catch (error) {
-        if (controller.signal.aborted) return;
-        if (error instanceof StaffRequestError && error.status === 401) {
-          router.replace("/staff/login");
-          return;
-        }
-        const message = error instanceof StaffRequestError && error.status === 403
-          ? "This account doesn’t have staff portal access."
-          : "Couldn’t verify staff access. Try again.";
-        setPortal({ status: "error", message });
-      }
-    }
-
-    void load();
-    return () => {
-      controller.abort();
-      unsubscribe?.();
-    };
-  }, [refresh, router]);
+  const office = data?.office;
+  const occupied = office?.windows.filter((window) => window.occupied).length ?? 0;
 
   async function signOut() {
     setSigningOut(true);
@@ -167,7 +85,6 @@ export default function StaffPortal() {
     try {
       const { error } = await getBrowserSupabase().auth.signOut({ scope: "local" });
       if (error) throw error;
-      setPortal({ status: "loading" });
       router.replace("/staff/login");
     } catch {
       setSignOutError(true);
@@ -175,62 +92,74 @@ export default function StaffPortal() {
     }
   }
 
-  const profile = portal.status === "ready" ? portal.profile : null;
-  const officeId = profile?.role === "admin" ? selectedOffice : profile?.serviceId ?? null;
-
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 px-6 py-8 sm:py-12">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+    <div className={styles.workspace}>
+      <header className="flex flex-wrap items-center justify-between gap-4 border-b border-(--staff-outline) pb-4">
         <div>
-          <p className="text-[11px]/4 font-semibold tracking-[0.75px] text-(--staff-primary) uppercase">
-            Campus Queue · Staff Portal
-          </p>
-          <h1 className={`${styles.heading} mt-1 text-[28px]/[34px] font-semibold`}>
-            {profile?.role === "staff" ? profile.serviceName ?? "Office queue" : "Staff Queue"}
+          <h1 className={`${styles.heading} text-[28px]/[34px] font-semibold tracking-[-0.5px] text-balance`}>
+            {office ? `${office.name} · Staff Dashboard` : "Staff Dashboard"}
           </h1>
+          <p className="mt-1 text-sm/5 text-pretty text-(--staff-muted)">Live window occupancy and queue status.</p>
         </div>
-        {portal.status !== "loading" && (
-          <button type="button" className={actionClass} onClick={signOut} disabled={signingOut}>
-            {signingOut ? "Signing out…" : "Sign out"}
+        {(data || error) && (
+          <button type="button" className={`${secondaryButton} px-6 text-[15px]/5`} onClick={signOut} disabled={signingOut || !!command.pending}>
+            <StaffIcon name="logout" /> {signingOut ? "Logging out…" : "Logout"}
           </button>
         )}
       </header>
-      {signOutError && <p role="alert" className="text-(--staff-error)">Couldn’t sign out. Try again.</p>}
-      {portal.status === "loading" && <p role="status">Checking staff access…</p>}
-      {portal.status === "error" && (
-        <div className="flex items-start gap-4">
-          <p role="alert" className="py-2 text-(--staff-error)">{portal.message}</p>
-          <button
-            type="button"
-            className={actionClass}
-            onClick={() => {
-              setPortal({ status: "loading" });
-              setRefresh((value) => value + 1);
-            }}
-          >
-            Retry
-          </button>
-        </div>
-      )}
-      {portal.status === "ready" && !signingOut && (
-        <>
-          {profile?.role === "admin" && (
-            <div className="flex flex-col items-start gap-2">
-              <label htmlFor="staff-office" className="text-sm font-semibold">Office</label>
-              <select
-                id="staff-office"
-                value={selectedOffice ?? ""}
-                onChange={(event) => setSelectedOffice(event.target.value ? Number(event.target.value) : null)}
-                className="max-w-full rounded-xl border border-(--staff-outline) bg-white px-4 py-2"
-              >
-                <option value="">Choose an office</option>
-                {portal.offices.map((office) => <option key={office.id} value={office.id}>{office.name}</option>)}
-              </select>
-            </div>
-          )}
-          {officeId !== null && <WaitingList key={officeId} officeId={officeId} />}
-        </>
-      )}
-    </main>
+
+      <main className="my-auto flex flex-col gap-6">
+        {signOutError && <QueueError message="Couldn’t log out. Try again." />}
+        {error && <QueueError message={error} retry={refresh} />}
+        {!data && !error && <p role="status" className="text-sm text-(--staff-muted)">Loading staff dashboard…</p>}
+        {!data && error && officeId && <Link href="/staff" className="self-start text-sm font-semibold underline">Back to staff dashboard</Link>}
+        {data && !signingOut && (
+          <>
+            <p className={`${styles.heading} text-[32px]/9 font-bold tracking-[-0.75px] text-balance text-(--staff-primary) lg:text-[56px]/[64px] lg:tracking-[-1.5px]`}>
+              {data.displayName ? `Welcome, ${data.displayName}` : "Welcome"}
+            </p>
+            {data.role === "admin" && (
+              <div className="flex flex-wrap items-center gap-3">
+                <label htmlFor="staff-office" className="text-sm font-semibold">Office</label>
+                <select id="staff-office" value={office?.id ?? ""} disabled={!!command.pending} className="max-w-full rounded-xl border border-(--staff-outline) bg-white px-3 py-2" onChange={(event) => router.replace(event.target.value ? `/staff?serviceId=${event.target.value}` : "/staff")}>
+                  <option value="">Choose an office</option>
+                  {data.offices.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select>
+              </div>
+            )}
+            {office && (
+              <>
+                <section aria-label="Queue summary" className="grid grid-cols-2 gap-4">
+                  {([
+                    { label: "Queues Available", value: 0, icon: "calendar", accent: true },
+                    { label: "Waiting", value: office.waitingCount, icon: "group", accent: false },
+                  ] as const).map(({ label, value, icon, accent }) => (
+                    <article key={label} className="flex items-center justify-between gap-2 rounded-2xl border border-(--staff-outline) bg-white px-4 py-4 sm:px-6">
+                      <div className="flex flex-col gap-1">
+                        <h2 className={`${smallLabel} text-(--staff-muted) uppercase`}>{label}</h2>
+                        <p className={`${styles.heading} text-[32px]/9 font-bold tracking-[-0.75px] tabular-nums ${accent ? "text-(--staff-primary)" : ""}`}>{value}</p>
+                      </div>
+                      <StaffIcon name={icon} className={`size-6 sm:size-7 ${accent ? "text-(--staff-primary)" : "text-(--staff-muted)"}`} />
+                    </article>
+                  ))}
+                </section>
+                {command.error && <QueueError message={command.error} />}
+                {office.windows.length === 0 && <p className="text-sm text-(--staff-muted)">No windows configured for this office.</p>}
+                <section aria-label={`${office.name} windows`} className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
+                  {office.windows.map((window) => (
+                    <WindowCard key={window.id} window={window} officeOpen={office.isOpen} displayName={data.displayName} actionsDisabled={!!command.pending || !!error} pending={command.pending}
+                      onCommand={(id, action) => void command.run(`${id}:${action}`, `/api/staff/windows/${id}`, "POST", { action })} />
+                  ))}
+                </section>
+              </>
+            )}
+          </>
+        )}
+      </main>
+
+      <footer className="border-t border-(--staff-outline) pt-4 text-sm/5 text-(--staff-muted)">
+        {office ? `${occupied} of ${office.windows.length} windows occupied · ${office.name}` : "Campus Queue"}
+      </footer>
+    </div>
   );
 }

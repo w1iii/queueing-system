@@ -1,0 +1,27 @@
+export type StaffOffice = { id: number; name: string };
+export type WaitingTicket = { number: number; studentId: string };
+export type ServingTicket = WaitingTicket & { id: string };
+
+export type StaffWindow = {
+  id: string;
+  number: number;
+  status: "available" | "busy" | "closed";
+  occupied: boolean;
+  manager: string | null;
+  isMine: boolean;
+  canOccupy: boolean;
+  canServe: boolean;
+  ticket: ServingTicket | null;
+};
+
+export type StaffQueueSnapshot = {
+  displayName: string | null;
+  role: "staff" | "admin";
+  offices: StaffOffice[];
+  office: (StaffOffice & {
+    isOpen: boolean;
+    windows: StaffWindow[];
+    waitingCount: number;
+    upNext: WaitingTicket[];
+  }) | null;
+};

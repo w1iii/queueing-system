@@ -3,6 +3,8 @@
   --staff-primary-hover: #23532d;
   --staff-surface: #f9faf4;
   --staff-field: #f3f4ee;
+  --staff-container: #edeee8;
+  --staff-highlight: #d2e9d0;
   --staff-text: #191c19;
   --staff-muted: #414940;
   --staff-outline: #c1c9be;
@@ -19,6 +21,31 @@
   font-family: var(--font-staff-heading), sans-serif;
 }
 
+.mono {
+  font-family: var(--font-staff-mono), ui-monospace, monospace;
+}
+
+.workspace {
+  display: flex;
+  min-height: 100svh;
+  max-width: 64rem;
+  flex-direction: column;
+  gap: 1.5rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+
+@media (width >= 64rem) {
+  .workspace {
+    padding: 2rem 3rem;
+  }
+}
+
+.idleTicket {
+  --staff-ticket-border: var(--staff-outline);
+  --staff-notch-width: 1px;
+}
+
 .ticket::before,
 .ticket::after {
   position: absolute;
@@ -26,7 +53,7 @@
   width: 20px;
   height: 20px;
   transform: translateX(-50%);
-  border: 2px solid var(--staff-primary);
+  border: var(--staff-notch-width, 2px) solid var(--staff-ticket-border, var(--staff-primary));
   border-radius: 50%;
   background: var(--staff-surface);
   pointer-events: none;
