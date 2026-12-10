@@ -61,7 +61,11 @@ export function useStaffQueue(path: string) {
         }
         if (cause instanceof StaffRequestError && [400, 403, 404].includes(cause.status)) {
           setData(null);
-          setError(cause.status === 403 ? "You don’t have access to this queue." : cause.message);
+          setError(cause.status === 403
+            ? (path.startsWith("/api/staff/windows/")
+              ? "This window isn’t assigned to you. Open your window from the dashboard."
+              : "You don’t have access to this queue.")
+            : cause.message);
         } else {
           setError("Couldn’t refresh the queue. Try again.");
         }
@@ -99,20 +103,32 @@ export function useWindowCommand(refresh: () => Promise<void>) {
   const [message, setMessage] = useState<string | null>(null);
   const running = useRef(false);
 
-  async function run(key: string, path: string, method: "POST" | "PATCH", body: object, successMessage?: string) {
+  async function run(
+    key: string,
+    path: string,
+    method: "POST" | "PATCH",
+    body: object,
+    options: { message?: string; navigate?: () => void } = {},
+  ) {
     if (running.current) return;
     running.current = true;
     setPending(key);
     setError(null);
     setMessage(null);
+    let saved = false;
     try {
       await staffRequest<void>(path, await accessToken(), { method, body });
-      setMessage(successMessage ?? null);
+      saved = true;
     } catch (cause) {
       setError(cause instanceof StaffRequestError && ![401, 500].includes(cause.status)
         ? cause.message : "Couldn’t update the window. Try again.");
     } finally {
-      await refresh();
+      if (saved && options.navigate) {
+        options.navigate();
+      } else {
+        await refresh();
+        if (saved) setMessage(options.message ?? null);
+      }
       running.current = false;
       setPending(null);
     }

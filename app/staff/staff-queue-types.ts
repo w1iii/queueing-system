@@ -17,6 +17,7 @@ export type StaffWindow = {
 export type StaffQueueSnapshot = {
   displayName: string | null;
   role: "staff" | "admin";
+  activeWindowId: string | null;
   offices: StaffOffice[];
   office: (StaffOffice & {
     isOpen: boolean;

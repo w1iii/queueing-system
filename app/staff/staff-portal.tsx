@@ -18,7 +18,8 @@ function WindowCard({ window, officeOpen, displayName, actionsDisabled, pending,
   onCommand: (id: string, action: "occupy" | "release") => void;
 }) {
   const paused = window.occupied && window.status === "closed";
-  const status = paused ? "Paused" : window.occupied ? "Occupied" : officeOpen ? "Available" : "Closed";
+  const status = paused ? "Paused" : window.occupied ? "Occupied"
+    : window.status === "busy" ? "Needs staff" : officeOpen ? "Available" : "Closed";
   const manager = window.manager ?? (window.isMine ? displayName : null)
     ?? (window.occupied ? "Not recorded" : "Unassigned");
 
@@ -48,7 +49,7 @@ function WindowCard({ window, officeOpen, displayName, actionsDisabled, pending,
           <span className={`wrap-break-word font-semibold ${window.occupied ? "" : "text-(--staff-muted)"}`}>{manager}</span>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {window.occupied && (
+          {window.isMine && (
             <Link href={`/staff/windows/${window.id}`} aria-label={`Console for Window ${window.number}`} className={`${smallLabel} inline-flex items-center gap-1 rounded text-(--staff-primary) hover:underline focus-visible:outline-2 focus-visible:outline-offset-2`}>
               Console <StaffIcon name="forward" />
             </Link>
@@ -78,6 +79,9 @@ export default function StaffPortal({ officeId }: { officeId: string | null }) {
   const [signOutError, setSignOutError] = useState(false);
   const office = data?.office;
   const occupied = office?.windows.filter((window) => window.occupied).length ?? 0;
+  const serving = office?.windows.filter((window) => window.ticket !== null).length ?? 0;
+  const activeWindowId = data?.activeWindowId;
+  const activeWindowShown = office?.windows.some((window) => window.id === activeWindowId);
 
   async function signOut() {
     setSigningOut(true);
@@ -127,11 +131,17 @@ export default function StaffPortal({ officeId }: { officeId: string | null }) {
                 </select>
               </div>
             )}
+            {activeWindowId && !activeWindowShown && (
+              <p className="text-sm text-(--staff-muted)">
+                You already have an active window.{" "}
+                <Link href={`/staff/windows/${activeWindowId}`} className="font-semibold text-(--staff-primary) underline">Resume your window</Link>
+              </p>
+            )}
             {office && (
               <>
                 <section aria-label="Queue summary" className="grid grid-cols-2 gap-4">
                   {([
-                    { label: "Queues Available", value: 0, icon: "calendar", accent: true },
+                    { label: "Serving", value: serving, icon: "calendar", accent: true },
                     { label: "Waiting", value: office.waitingCount, icon: "group", accent: false },
                   ] as const).map(({ label, value, icon, accent }) => (
                     <article key={label} className="flex items-center justify-between gap-2 rounded-2xl border border-(--staff-outline) bg-white px-4 py-4 sm:px-6">
@@ -148,7 +158,8 @@ export default function StaffPortal({ officeId }: { officeId: string | null }) {
                 <section aria-label={`${office.name} windows`} className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
                   {office.windows.map((window) => (
                     <WindowCard key={window.id} window={window} officeOpen={office.isOpen} displayName={data.displayName} actionsDisabled={!!command.pending || !!error} pending={command.pending}
-                      onCommand={(id, action) => void command.run(`${id}:${action}`, `/api/staff/windows/${id}`, "POST", { action })} />
+                      onCommand={(id, action) => void command.run(`${id}:${action}`, `/api/staff/windows/${id}`, "POST", { action },
+                        action === "occupy" ? { navigate: () => router.push(`/staff/windows/${id}`) } : undefined)} />
                   ))}
                 </section>
               </>

@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { primaryButton, QueueError, secondaryButton, smallLabel, StaffIcon, ticketNumber } from "../../staff-queue-ui";
 import styles from "../../staff.module.css";
 import { useStaffQueue, useWindowCommand } from "../../use-staff-queue";
 
 export default function CounterConsole({ id }: { id: string }) {
+  const router = useRouter();
   const path = `/api/staff/windows/${encodeURIComponent(id)}`;
   const { data, error, refresh } = useStaffQueue(path);
   const command = useWindowCommand(refresh);
@@ -22,7 +24,7 @@ export default function CounterConsole({ id }: { id: string }) {
   function actOnTicket(action: "recall" | "skip" | "done") {
     if (!ticket) return;
     const label = { recall: "Recalled", skip: "Skipped", done: "Completed" }[action];
-    void command.run(action, `${path}/${action}`, "POST", { ticketId: ticket.id }, `${label} ${ticketNumber(ticket.number)}.`);
+    void command.run(action, `${path}/${action}`, "POST", { ticketId: ticket.id }, { message: `${label} ${ticketNumber(ticket.number)}.` });
   }
 
   return (
@@ -34,9 +36,13 @@ export default function CounterConsole({ id }: { id: string }) {
             <StaffIcon name="dashboard" /> Dashboard
           </Link>
         </nav>
-        <Link href={dashboard} className={`${secondaryButton} self-start py-1 text-[15px]/5`}>
-          <StaffIcon name="back" /> Leave Window
-        </Link>
+        {window?.isMine && (
+          <button type="button" className={`${secondaryButton} self-start py-1 text-[15px]/5`} disabled={disabled || !!ticket}
+            title={ticket ? "Finish or skip the active ticket before leaving." : undefined}
+            onClick={() => void command.run("release", path, "POST", { action: "release" }, { navigate: () => router.replace(dashboard) })}>
+            <StaffIcon name="back" /> {command.pending === "release" ? "Leaving…" : "Leave Window"}
+          </button>
+        )}
         <header className="border-b border-(--staff-outline) pb-4">
           <h1 className={`${styles.heading} text-[28px]/[34px] font-semibold tracking-[-0.5px] text-balance`}>
             {office && window ? `${office.name} · Window ${window.number}` : "Counter Console"}
@@ -68,7 +74,7 @@ export default function CounterConsole({ id }: { id: string }) {
               <div className="flex flex-col gap-4 border-t border-dashed border-(--staff-outline) pt-6" aria-busy={!!command.pending}>
                 {!window.canServe && <p className="text-center text-sm text-(--staff-muted)">Only staff assigned to this window can operate its queue.</p>}
                 <button type="button" className={`${primaryButton} w-full py-4 text-[15px]/5`} disabled={disabled || !window.isMine || paused || !!ticket || !office.isOpen || office.waitingCount === 0}
-                  onClick={() => void command.run("call-next", path, "POST", { action: "call-next" }, "Called next ticket.")}>
+                  onClick={() => void command.run("call-next", path, "POST", { action: "call-next" }, { message: "Called next ticket." })}>
                   {command.pending === "call-next" ? "Calling…" : "Call Next"}
                 </button>
                 <div className="grid grid-cols-3 gap-2">
@@ -111,7 +117,7 @@ export default function CounterConsole({ id }: { id: string }) {
       <footer className="flex justify-end border-t border-(--staff-outline) pt-4">
         {window?.isMine && (
           <button type="button" className={`${secondaryButton} px-6 text-[15px]/5`} disabled={disabled || !!ticket || (paused && !office?.isOpen)} title={ticket ? "Finish or skip the active ticket before pausing." : undefined}
-            onClick={() => void command.run("pause", path, "PATCH", { status: paused ? "available" : "closed", requireClaim: true })}>
+            onClick={() => void command.run("pause", path, "PATCH", { status: paused ? "available" : "closed" })}>
             <StaffIcon name={paused ? "play" : "pause"} />
             {paused ? "Resume queue" : "Pause queue"}
           </button>
