@@ -1,11 +1,14 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+let browserClient: SupabaseClient | undefined;
 
-if (!url || !key) {
-  throw new Error("Missing Supabase URL or publishable key");
+export function getBrowserSupabase() {
+  if (browserClient) return browserClient;
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw new Error("Missing Supabase URL or publishable key");
+
+  browserClient = createClient(url, key);
+  return browserClient;
 }
-console.log("DATABASE CONNECTED - /lib/supabase.ts")
-
-export const supabase = createClient(url, key);
