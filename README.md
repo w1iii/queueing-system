@@ -1,5 +1,36 @@
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
+## Queue API
+
+Apply the scripts in `app/supabase/migrations/` in this order, skipping any
+already applied: `migration.sql`, `queue_route_rpcs.sql`, `staff_dashboard.sql`,
+`staff_window_sessions.sql`, `guest_queue.sql`.
+
+### Guest student flow
+
+Open `/` to choose **Student’s Account** or **Business Office**, join without
+signing in, and reopen active tickets from **Your Tickets**. The Name/ID is an
+unverified reference for staff. A seven-day `HttpOnly` cookie ties tickets to
+the current browser; clearing cookies or switching browsers loses access.
+The migration maps the seeded `Student Accounts` and `Business Office` rows
+to the two public slugs. If those services were renamed, assign
+`students-account` and `business-office` to the intended rows before testing.
+
+| Method and path | Request | Success |
+| --- | --- | --- |
+| `GET /api/queue/offices` | No cookie required | Public office snapshots: `serviceId`, `office`, `isOpen`, `waitingCount`, `serving` |
+| `POST /api/guest/session` | Same-origin JSON `{}` | `204`; sets a cookie if needed |
+| `POST /api/guest/tickets` | Guest cookie and JSON `{ "office": "students-account", "label": "Alex", "token": "<retry UUID>" }` | Ticket receipt or the guest’s existing active ticket for this office |
+| `GET /api/guest/tickets` | Guest cookie | Active tickets for the current Manila date; `[]` without a valid cookie |
+| `GET /api/guest/tickets/{id}` | Guest cookie | Owner’s receipt; `404` for other browsers or a missing ticket |
+
+The guest API shares ticket numbers and staff actions with the verified
+student API, but it does not grant access to any roster-linked ticket.
+Guest creation is limited per session and, on Vercel, by trusted client IP.
+Student and staff clients subscribe to `queue_revisions`; events contain
+only an office ID and revision. Clients reread their authorized snapshots
+and use 10-second polling while visible if Realtime is unavailable.
+
 ## Getting Started
 
 First, run the development server:

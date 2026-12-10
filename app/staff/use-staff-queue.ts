@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { watchQueueChanges } from "@/app/lib/queue-realtime";
 import { getBrowserSupabase } from "@/app/lib/supabase";
 import { StaffRequestError, staffRequest } from "./staff-session";
 import type { StaffQueueSnapshot } from "./staff-queue-types";
@@ -25,6 +26,8 @@ export function useStaffQueue(path: string) {
     const lifetime = new AbortController();
     let request: AbortController | undefined;
     let unsubscribe: (() => void) | undefined;
+    let serviceId: number | undefined;
+    let refreshQueued = false;
 
     function signedOut() {
       lifetime.abort();
@@ -50,6 +53,7 @@ export function useStaffQueue(path: string) {
         const token = await accessToken();
         const snapshot = await staffRequest<StaffQueueSnapshot>(path, token, { signal: controller.signal });
         if (!controller.signal.aborted) {
+          serviceId = snapshot.office?.id;
           setData(snapshot);
           setError(null);
         }
@@ -70,7 +74,13 @@ export function useStaffQueue(path: string) {
           setError("Couldn’t refresh the queue. Try again.");
         }
       } finally {
-        if (request === controller) request = undefined;
+        if (request === controller) {
+          request = undefined;
+          if (refreshQueued) {
+            refreshQueued = false;
+            refreshVisible();
+          }
+        }
       }
     }
 
@@ -80,15 +90,25 @@ export function useStaffQueue(path: string) {
 
     refreshRef.current = () => load(true);
     void load();
+    const stopRealtime = watchQueueChanges(() => {
+      if (document.visibilityState !== "visible") return;
+      if (request) refreshQueued = true;
+      else refreshVisible();
+    }, (changed) => serviceId === undefined || changed === serviceId);
     const timer = window.setInterval(refreshVisible, refreshInterval);
     document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("focus", refreshVisible);
+    window.addEventListener("online", refreshVisible);
 
     return () => {
       lifetime.abort();
       request?.abort();
       unsubscribe?.();
+      stopRealtime();
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener("focus", refreshVisible);
+      window.removeEventListener("online", refreshVisible);
       refreshRef.current = null;
     };
   }, [path, router]);

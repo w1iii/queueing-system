@@ -1,5 +1,5 @@
 export type StaffOffice = { id: number; name: string };
-export type WaitingTicket = { number: number; studentId: string };
+export type WaitingTicket = { number: number; studentId: string | null; guestLabel?: string | null };
 export type ServingTicket = WaitingTicket & { id: string };
 
 export type StaffWindow = {

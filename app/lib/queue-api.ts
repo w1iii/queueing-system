@@ -22,6 +22,16 @@ export class QueueApiError extends Error {
   }
 }
 
+export function serverQueueDb() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) throw new Error("Missing server Supabase configuration");
+  return createClient(url, serviceRoleKey, {
+    auth,
+    global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" }) },
+  });
+}
+
 export async function authenticate(request: Request) {
   const token = request.headers.get("authorization")
     ?.match(/^Bearer ([^\s,]+)$/i)?.[1];
@@ -90,6 +100,8 @@ export async function enforceRateLimit(db: SupabaseClient, key: string, max: num
 
 const rpcErrors: Record<string, [status: number, message: string, retryAfter?: number]> = {
   already_queued: [409, "You already have an active ticket for this office."],
+  guest_session_required: [409, "Browser session expired. Try again to start a new session."],
+  invalid_guest_label: [400, "Enter a name or ID of up to 80 characters."],
   token_conflict: [409, "This token belongs to a different request."],
   office_closed: [409, "This office is closed."],
   invalid_service: [404, "Office not found."],

@@ -67,7 +67,9 @@ export default function CounterConsole({ id }: { id: string }) {
                   {ticket ? ticketNumber(ticket.number) : "—"}
                 </p>
                 <p className={`${ticket ? styles.mono : ""} text-sm/5 wrap-break-word text-(--staff-muted)`}>
-                  {ticket ? `Student ID: ${ticket.studentId}` : "No active ticket"}
+                  {ticket
+                    ? (ticket.studentId !== null ? `Student ID: ${ticket.studentId}` : `Guest: ${ticket.guestLabel ?? "Unverified"}`)
+                    : "No active ticket"}
                 </p>
               </div>
 
@@ -99,7 +101,9 @@ export default function CounterConsole({ id }: { id: string }) {
                     {office.upNext.map((waiting) => (
                       <li key={waiting.number} className={`${styles.mono} flex flex-wrap items-center gap-4 rounded-xl bg-(--staff-field) px-4 py-2 text-sm/5 tabular-nums`}>
                         <span>{ticketNumber(waiting.number)}</span>
-                        <span className="wrap-break-word text-(--staff-muted)">{waiting.studentId}</span>
+                        <span className="wrap-break-word text-(--staff-muted)">
+                          {waiting.studentId ?? `Guest: ${waiting.guestLabel ?? "Unverified"}`}
+                        </span>
                       </li>
                     ))}
                   </ul>

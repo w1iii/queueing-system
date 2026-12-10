@@ -39,7 +39,9 @@ function WindowCard({ window, officeOpen, displayName, actionsDisabled, pending,
           {window.ticket ? ticketNumber(window.ticket.number) : "—"}
         </p>
         <p className={`${window.ticket ? styles.mono : ""} text-sm/5 wrap-break-word text-(--staff-muted)`}>
-          {window.ticket ? `ID ${window.ticket.studentId}` : paused ? "Window paused" : window.occupied ? "No active ticket" : officeOpen ? "Ready for staff assignment" : "Office closed"}
+          {window.ticket
+            ? (window.ticket.studentId !== null ? `ID ${window.ticket.studentId}` : `Guest: ${window.ticket.guestLabel ?? "Unverified"}`)
+            : paused ? "Window paused" : window.occupied ? "No active ticket" : officeOpen ? "Ready for staff assignment" : "Office closed"}
         </p>
       </div>
 
