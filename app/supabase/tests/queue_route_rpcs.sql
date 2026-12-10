@@ -67,6 +67,10 @@ begin
     'window_busy');
   perform pg_temp.expect_queue_error(
     format('select recall_window(%L, %L, %L)', active_window, caller, first_ticket),
+    'window_not_owned');
+  perform occupy_window(active_window, caller);
+  perform pg_temp.expect_queue_error(
+    format('select recall_window(%L, %L, %L)', active_window, caller, first_ticket),
     'recall_too_soon');
   update tickets set called_at = now() - interval '11 seconds' where id = first_ticket;
   perform recall_window(active_window, caller, first_ticket);
@@ -75,6 +79,8 @@ begin
 
   perform release_window(active_window, caller, 'done', first_ticket);
   assert 'done' = (select status from tickets where id = first_ticket);
+  assert 'waiting' = (select status from tickets where id = second_ticket);
+  perform call_next_window(active_window, caller);
   assert second_ticket = (select current_ticket_id from windows where id = active_window);
   perform pg_temp.expect_queue_error(
     format('select release_window(%L, %L, ''skip'', %L)', active_window, caller, first_ticket),
@@ -84,7 +90,7 @@ begin
     'ticket_changed');
   perform release_window(active_window, caller, 'skip', second_ticket);
   assert 'skipped' = (select status from tickets where id = second_ticket);
-  perform set_window_status(active_window, caller, 'closed');
+  perform vacate_window(active_window, caller);
   assert 'closed' = (select status from windows where id = active_window);
 end $$;
 
