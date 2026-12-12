@@ -75,7 +75,7 @@ export async function readJson(request: Request): Promise<Record<string, unknown
   return body as Record<string, unknown>;
 }
 
-export function readBigintId(value: unknown, name: "windowId" | "ticketId"): string {
+export function readBigintId(value: unknown, name: "windowId" | "ticketId" | "noticeId"): string {
   const id = typeof value === "number" && Number.isSafeInteger(value)
     ? String(value)
     : value;
@@ -104,12 +104,16 @@ const rpcErrors: Record<string, [status: number, message: string, retryAfter?: n
   invalid_guest_label: [400, "Enter a name or ID of up to 80 characters."],
   token_conflict: [409, "This token belongs to a different request."],
   office_closed: [409, "This office is closed."],
+  joins_paused: [409, "This office is temporarily not accepting new tickets."],
+  invalid_notice: [400, "Enter a message of up to 240 characters on one line."],
+  notice_not_found: [404, "Notice not found."],
   invalid_service: [404, "Office not found."],
   window_not_found: [404, "Window not found."],
   not_staff: [403, "Forbidden."],
   forbidden: [403, "Forbidden."],
   window_busy: [409, "Finish or skip the current ticket first."],
   window_not_owned: [409, "This window is not assigned to you."],
+  window_unclaimed: [409, "This window is no longer occupied. Refresh and choose Occupy."],
   already_occupying: [409, "Release your current window before occupying another."],
   window_paused: [409, "Resume the window before calling a ticket."],
   no_waiting_tickets: [409, "No tickets are waiting."],

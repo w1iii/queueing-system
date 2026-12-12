@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { watchQueueChanges } from "@/app/lib/queue-realtime";
-import type { GuestTicket, OfficeSlug, PublicOffice } from "@/app/lib/student-queue-types";
+import type { GuestTicket, OfficeSlug, PublicOffice, QueueNoticeRecord } from "@/app/lib/student-queue-types";
 
 class StudentRequestError extends Error {
   constructor(readonly status: number, message: string) {
@@ -59,6 +59,7 @@ type GuestRead = GuestTicket | GuestTicket[];
 
 export function useStudentQueue(ticketPath?: string) {
   const [offices, setOffices] = useState<Snapshot<PublicOffice[]>>({ data: null, error: null });
+  const [notices, setNotices] = useState<Snapshot<QueueNoticeRecord[]>>({ data: null, error: null });
   const [tickets, setTickets] = useState<Snapshot<GuestRead>>({ data: null, error: null });
   const [refreshing, setRefreshing] = useState(false);
   const refreshRef = useRef<(() => void) | null>(null);
@@ -92,6 +93,7 @@ export function useStudentQueue(ticketPath?: string) {
       }
       await Promise.all([
         read("/api/queue/offices", setOffices),
+        read("/api/queue/notices", setNotices),
         ticketPath ? read(ticketPath, setTickets) : null,
       ]);
 
@@ -133,5 +135,5 @@ export function useStudentQueue(ticketPath?: string) {
     };
   }, [ticketPath]);
 
-  return { offices, tickets, refreshing, refresh };
+  return { offices, notices: notices.data ?? [], tickets, refreshing, refresh };
 }

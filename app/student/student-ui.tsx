@@ -25,10 +25,11 @@ export const ticketStatus: Record<GuestTicket["status"], string> = {
   skipped: "Skipped", cancelled: "Cancelled", expired: "Expired",
 };
 
-export function StudentShell({ title, description, action, children }: {
+export function StudentShell({ title, description, action, notices, children }: {
   title: string;
   description: string;
   action?: ReactNode;
+  notices?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -46,6 +47,7 @@ export function StudentShell({ title, description, action, children }: {
             </div>
             {action ?? <Link href="/" aria-label="Back to queue status" className={styles.iconButton}><Icon name="back" /></Link>}
           </header>
+          {notices}
         </div>
         {children}
       </div>

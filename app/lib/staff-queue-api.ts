@@ -20,6 +20,11 @@ export async function getStaffQueue(request: Request, serviceId: number | null, 
   });
   if (error) throwRpcError(error);
   const snapshot = data as StaffQueueSnapshot;
+  if (windowId === null && snapshot.role === "admin") {
+    const { data: controls, error: controlsError } = await db.rpc("admin_queue_controls", { p_user: user.id });
+    if (controlsError) throwRpcError(controlsError);
+    snapshot.adminControls = controls;
+  }
   for (const name of [user.user_metadata.full_name, user.user_metadata.name]) {
     if (snapshot.displayName) break;
     if (typeof name === "string" && name.trim()) snapshot.displayName = name.trim().slice(0, 100);

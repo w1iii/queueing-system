@@ -247,5 +247,17 @@
 }
 
 .notice button { margin-top: 0.35rem; text-decoration: underline; font-weight: 650; cursor: pointer; }
+.noticeBanner, .noticeDialog {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--outline);
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+.noticeBanner { margin-top: 1rem; padding: 0.75rem 1rem; background: var(--accent); }
+.noticeDialog { margin: auto; width: min(26rem, calc(100% - 2rem)); padding: 1.25rem; }
+.noticeDialog::backdrop { background: rgb(25 28 25 / 50%); }
+.noticeList { display: grid; gap: 0.5rem; }
+.noticeList li + li { border-top: 1px solid var(--outline); padding-top: 0.5rem; }
 .servingList { display: grid; gap: 0.4rem; margin-top: 0.35rem; }
 .servingList b { color: var(--primary); }

@@ -1,5 +1,5 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 const MAX_INT4 = 2_147_483_647;
 
@@ -106,6 +106,7 @@ function resolveServiceId(requested: string | null, staff: Staff): number {
 }
 
 export async function GET(request: Request) {
+  await connection();
   try {
     const token = getBearerToken(request);
     const { url, publishableKey, serviceRoleKey } = getConfig();
