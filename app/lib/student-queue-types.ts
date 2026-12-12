@@ -6,6 +6,14 @@ export const officeNames = {
 export type OfficeSlug = keyof typeof officeNames;
 export const officeOrder = ["students-account", "business-office"] as const;
 export const guestLabelMax = 80;
+export const noticeMessageMax = 240;
+
+export type QueueNoticeRecord = {
+  id: string;
+  serviceId: number | null;
+  message: string;
+  publishedAt: string;
+};
 
 export function isOfficeSlug(value: unknown): value is OfficeSlug {
   return typeof value === "string" && Object.hasOwn(officeNames, value);
@@ -15,6 +23,7 @@ export type PublicOffice = {
   serviceId: number;
   office: OfficeSlug;
   isOpen: boolean;
+  joinsPaused: boolean;
   waitingCount: number;
   serving: { window: number; number: number }[];
 };

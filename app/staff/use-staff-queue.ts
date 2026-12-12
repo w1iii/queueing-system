@@ -53,7 +53,7 @@ export function useStaffQueue(path: string) {
         const token = await accessToken();
         const snapshot = await staffRequest<StaffQueueSnapshot>(path, token, { signal: controller.signal });
         if (!controller.signal.aborted) {
-          serviceId = snapshot.office?.id;
+          serviceId = snapshot.adminControls ? undefined : snapshot.office?.id;
           setData(snapshot);
           setError(null);
         }
@@ -128,7 +128,7 @@ export function useWindowCommand(refresh: () => Promise<void>) {
     path: string,
     method: "POST" | "PATCH",
     body: object,
-    options: { message?: string; navigate?: () => void } = {},
+    options: { message?: string; failure?: string; navigate?: () => void } = {},
   ) {
     if (running.current) return;
     running.current = true;
@@ -141,7 +141,7 @@ export function useWindowCommand(refresh: () => Promise<void>) {
       saved = true;
     } catch (cause) {
       setError(cause instanceof StaffRequestError && ![401, 500].includes(cause.status)
-        ? cause.message : "Couldn’t update the window. Try again.");
+        ? cause.message : options.failure ?? "Couldn’t update the window. Try again.");
     } finally {
       if (saved && options.navigate) {
         options.navigate();
@@ -152,6 +152,7 @@ export function useWindowCommand(refresh: () => Promise<void>) {
       running.current = false;
       setPending(null);
     }
+    return saved;
   }
 
   return { pending, error, message, run };

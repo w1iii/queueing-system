@@ -4,7 +4,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 Apply the scripts in `app/supabase/migrations/` in this order, skipping any
 already applied: `migration.sql`, `queue_route_rpcs.sql`, `staff_dashboard.sql`,
-`staff_window_sessions.sql`, `guest_queue.sql`.
+`staff_window_sessions.sql`, `guest_queue.sql`, `admin_queue_controls.sql`.
 
 ### Guest student flow
 
@@ -18,7 +18,8 @@ to the two public slugs. If those services were renamed, assign
 
 | Method and path | Request | Success |
 | --- | --- | --- |
-| `GET /api/queue/offices` | No cookie required | Public office snapshots: `serviceId`, `office`, `isOpen`, `waitingCount`, `serving` |
+| `GET /api/queue/offices` | No cookie required | Public office snapshots: `serviceId`, `office`, `isOpen`, `joinsPaused`, `waitingCount`, `serving` |
+| `GET /api/queue/notices` | No cookie required | Active public office and campus-wide notices |
 | `POST /api/guest/session` | Same-origin JSON `{}` | `204`; sets a cookie if needed |
 | `POST /api/guest/tickets` | Guest cookie and JSON `{ "office": "students-account", "label": "Alex", "token": "<retry UUID>" }` | Ticket receipt or the guest’s existing active ticket for this office |
 | `GET /api/guest/tickets` | Guest cookie | Active tickets for the current Manila date; `[]` without a valid cookie |
@@ -30,6 +31,9 @@ Guest creation is limited per session and, on Vercel, by trusted client IP.
 Student and staff clients subscribe to `queue_revisions`; events contain
 only an office ID and revision. Clients reread their authorized snapshots
 and use 10-second polling while visible if Realtime is unavailable.
+
+See [Admin outage controls](ADMIN_QUEUE.md) for staff login, notices, intake
+pauses, and window takeover from a connected phone.
 
 ## Getting Started
 

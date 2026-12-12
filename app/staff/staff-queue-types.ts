@@ -1,4 +1,7 @@
+import type { QueueNoticeRecord } from "@/app/lib/student-queue-types";
+
 export type StaffOffice = { id: number; name: string };
+export type AdminQueueControls = { notices: QueueNoticeRecord[]; pausedServiceIds: number[] };
 export type WaitingTicket = { number: number; studentId: string | null; guestLabel?: string | null };
 export type ServingTicket = WaitingTicket & { id: string };
 
@@ -19,6 +22,7 @@ export type StaffQueueSnapshot = {
   role: "staff" | "admin";
   activeWindowId: string | null;
   offices: StaffOffice[];
+  adminControls?: AdminQueueControls;
   office: (StaffOffice & {
     isOpen: boolean;
     windows: StaffWindow[];

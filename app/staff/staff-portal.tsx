@@ -4,18 +4,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { getBrowserSupabase } from "@/app/lib/supabase";
+import AdminQueuePanel from "./admin-queue-panel";
 import type { StaffWindow } from "./staff-queue-types";
 import { primaryButton, QueueError, secondaryButton, smallLabel, StaffIcon, ticketNumber } from "./staff-queue-ui";
 import styles from "./staff.module.css";
 import { useStaffQueue, useWindowCommand } from "./use-staff-queue";
 
-function WindowCard({ window, officeOpen, displayName, actionsDisabled, pending, onCommand }: {
+type WindowCommand = "occupy" | "release" | "take-over";
+
+function WindowCard({ window, officeOpen, displayName, actionsDisabled, pending, canTakeOver, onCommand }: {
   window: StaffWindow;
   officeOpen: boolean;
   displayName: string | null;
   actionsDisabled: boolean;
   pending: string | null;
-  onCommand: (id: string, action: "occupy" | "release") => void;
+  canTakeOver: boolean;
+  onCommand: (id: string, action: WindowCommand) => void;
 }) {
   const paused = window.occupied && window.status === "closed";
   const status = paused ? "Paused" : window.occupied ? "Occupied"
@@ -64,6 +68,16 @@ function WindowCard({ window, officeOpen, displayName, actionsDisabled, pending,
           {window.canOccupy && (
             <button type="button" aria-label={`Occupy Window ${window.number}`} className={`${primaryButton} ${smallLabel} py-1`} disabled={actionsDisabled} onClick={() => onCommand(window.id, "occupy")}>
               {pending === `${window.id}:occupy` ? "Occupying…" : "Occupy"}
+            </button>
+          )}
+          {canTakeOver && (
+            <button type="button" aria-label={`Take over Window ${window.number}`} className={`${secondaryButton} ${smallLabel} px-3 py-1`} disabled={actionsDisabled}
+              onClick={() => {
+                if (globalThis.confirm(`Take over Window ${window.number}? The current ticket stays assigned, and the previous window owner loses control.`)) {
+                  onCommand(window.id, "take-over");
+                }
+              }}>
+              {pending === `${window.id}:take-over` ? "Taking over…" : "Take over"}
             </button>
           )}
         </div>
@@ -133,6 +147,12 @@ export default function StaffPortal({ officeId }: { officeId: string | null }) {
                 </select>
               </div>
             )}
+            {data.role === "admin" && data.adminControls && (
+              <AdminQueuePanel controls={data.adminControls} offices={data.offices} office={office ?? null}
+                command={command} disabled={!!error || !!command.pending} />
+            )}
+            {command.error && <QueueError message={command.error} />}
+            {command.message && <p role="status" className="text-sm text-(--staff-primary)">{command.message}</p>}
             {activeWindowId && !activeWindowShown && (
               <p className="text-sm text-(--staff-muted)">
                 You already have an active window.{" "}
@@ -155,13 +175,13 @@ export default function StaffPortal({ officeId }: { officeId: string | null }) {
                     </article>
                   ))}
                 </section>
-                {command.error && <QueueError message={command.error} />}
                 {office.windows.length === 0 && <p className="text-sm text-(--staff-muted)">No windows configured for this office.</p>}
                 <section aria-label={`${office.name} windows`} className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-3">
                   {office.windows.map((window) => (
                     <WindowCard key={window.id} window={window} officeOpen={office.isOpen} displayName={data.displayName} actionsDisabled={!!command.pending || !!error} pending={command.pending}
+                      canTakeOver={data.role === "admin" && !activeWindowId && window.occupied && !window.isMine}
                       onCommand={(id, action) => void command.run(`${id}:${action}`, `/api/staff/windows/${id}`, "POST", { action },
-                        action === "occupy" ? { navigate: () => router.push(`/staff/windows/${id}`) } : undefined)} />
+                        action === "release" ? undefined : { navigate: () => router.push(`/staff/windows/${id}`) })} />
                   ))}
                 </section>
               </>

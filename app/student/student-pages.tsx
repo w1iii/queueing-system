@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { guestLabelMax, officeNames, officeOrder, type OfficeSlug } from "@/app/lib/student-queue-types";
 import { joinGuestQueue, retryToken, useStudentQueue } from "./student-queue-client";
+import { StudentNotices } from "./student-notices";
 import { displayNumber, Icon, QueueNotice, ServingNumbers, StudentShell, ticketStatus } from "./student-ui";
 import styles from "./student.module.css";
 
@@ -13,11 +14,13 @@ const primary = `${styles.pill} ${styles.primary}`;
 
 export function QueueLanding() {
   const [selected, setSelected] = useState<OfficeSlug>("students-account");
-  const { offices, refresh, refreshing } = useStudentQueue();
+  const { offices, notices, refresh, refreshing } = useStudentQueue();
   const choice = offices.data?.find(({ office }) => office === selected);
 
   return (
-    <StudentShell title="Campus Queue" description="Select an office counter to join." action={
+    <StudentShell title="Campus Queue" description="Select an office counter to join." notices={
+      <StudentNotices notices={notices} offices={offices.data} serviceIds={choice ? [choice.serviceId] : []} />
+    } action={
       <button type="button" className={styles.iconButton} aria-label="Refresh queue status" onClick={refresh} disabled={refreshing}>
         <Icon name="refresh" />
       </button>
@@ -40,7 +43,7 @@ export function QueueLanding() {
                     <ServingNumbers office={office} compact />
                   </span>
                   <span className={`${styles.dash} ${styles.small}`}>
-                    {office ? (office.isOpen ? "Open" : "Closed") : "Status unavailable"}
+                    {office ? (!office.isOpen ? "Closed" : office.joinsPaused ? "New tickets paused" : "Open") : "Status unavailable"}
                   </span>
                 </label>
                 <p className={`${styles.small} ${styles.count}`}>{office ? `${office.waitingCount} waiting` : "— waiting"}</p>
@@ -52,9 +55,9 @@ export function QueueLanding() {
         {offices.error && <QueueNotice message={offices.error} retry={refresh} />}
       </main>
       <footer className={styles.actions}>
-        {choice?.isOpen
+        {choice?.isOpen && !choice.joinsPaused
           ? <Link className={primary} href={`/queue/${selected}/join`}>Join Queue</Link>
-          : <button type="button" className={primary} disabled>Join Queue</button>}
+          : <button type="button" className={primary} disabled>{choice?.isOpen && choice.joinsPaused ? "New tickets paused" : "Join Queue"}</button>}
         <Link className={styles.pill} href="/tickets"><Icon name="ticket" /> Your Tickets</Link>
       </footer>
     </StudentShell>
@@ -64,8 +67,9 @@ export function QueueLanding() {
 export function JoinOffice({ office }: { office: OfficeSlug }) {
   const router = useRouter();
   const fieldId = useId();
-  const { offices, refresh } = useStudentQueue();
+  const { offices, notices, refresh } = useStudentQueue();
   const selected = offices.data?.find((entry) => entry.office === office);
+  const canJoin = selected?.isOpen && !selected.joinsPaused;
   const [input, setInput] = useState("");
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -75,7 +79,7 @@ export function JoinOffice({ office }: { office: OfficeSlug }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting.current || !selected?.isOpen || !labelValid) return;
+    if (submitting.current || !canJoin || !labelValid) return;
     submitting.current = true;
     setPending(true);
     setFailure(null);
@@ -96,7 +100,9 @@ export function JoinOffice({ office }: { office: OfficeSlug }) {
   }
 
   return (
-    <StudentShell title={officeNames[office]} description="Enter your name or ID to join the queue.">
+    <StudentShell title={officeNames[office]} description="Enter your name or ID to join the queue." notices={
+      <StudentNotices notices={notices} offices={offices.data} serviceIds={selected ? [selected.serviceId] : []} />
+    }>
       <main>
         <form className={styles.stack} onSubmit={submit} aria-busy={pending}>
           <div className={styles.ticket}>
@@ -117,8 +123,11 @@ export function JoinOffice({ office }: { office: OfficeSlug }) {
           {offices.data && !selected?.isOpen && (
             <p role="status" className={styles.muted}>{selected ? "This office is closed." : "This office is not available."}</p>
           )}
+          {selected?.isOpen && selected.joinsPaused && (
+            <p role="status" className={styles.muted}>This office has paused new tickets. Existing tickets are still active.</p>
+          )}
           {failure && <QueueNotice message={failure} />}
-          <button type="submit" className={`${primary} mt-6`} disabled={pending || !selected?.isOpen || !labelValid}>
+          <button type="submit" className={`${primary} mt-6`} disabled={pending || !canJoin || !labelValid}>
             {pending ? "Creating ticket…" : "Create Queue"}
           </button>
         </form>
@@ -128,11 +137,13 @@ export function JoinOffice({ office }: { office: OfficeSlug }) {
 }
 
 export function YourTickets() {
-  const { offices, tickets, refresh } = useStudentQueue(guestTicketsPath);
+  const { offices, notices, tickets, refresh } = useStudentQueue(guestTicketsPath);
   const entries = Array.isArray(tickets.data) ? tickets.data : null;
 
   return (
-    <StudentShell title="Your Tickets" description="Active queue tickets in this browser.">
+    <StudentShell title="Your Tickets" description="Active queue tickets in this browser." notices={
+      <StudentNotices notices={notices} offices={offices.data} serviceIds={entries?.map(({ serviceId }) => serviceId) ?? []} />
+    }>
       <main className={styles.stack}>
         {tickets.error && <QueueNotice message={tickets.error} retry={refresh} />}
         {offices.error && !!entries?.length && <QueueNotice message={offices.error} retry={refresh} />}
@@ -175,7 +186,7 @@ export function YourTickets() {
 }
 
 export function TicketDetail({ id }: { id: string }) {
-  const { offices, tickets, refresh } = useStudentQueue(`${guestTicketsPath}/${encodeURIComponent(id)}`);
+  const { offices, notices, tickets, refresh } = useStudentQueue(`${guestTicketsPath}/${encodeURIComponent(id)}`);
   const ticket = Array.isArray(tickets.data) ? null : tickets.data;
   const office = offices.data?.find(({ serviceId }) => serviceId === ticket?.serviceId);
   const description = ticket?.status === "serving" && ticket.window !== null ? `Please go to Window ${ticket.window}.`
@@ -183,7 +194,9 @@ export function TicketDetail({ id }: { id: string }) {
       : "Check your ticket and the current queue.";
 
   return (
-    <StudentShell title={ticket?.office ? officeNames[ticket.office] : "Your Queue Ticket"} description={description}>
+    <StudentShell title={ticket?.office ? officeNames[ticket.office] : "Your Queue Ticket"} description={description} notices={
+      <StudentNotices notices={notices} offices={offices.data} serviceIds={ticket ? [ticket.serviceId] : []} />
+    }>
       <main className={styles.stack}>
         {!ticket && !tickets.error && <p role="status" className={styles.muted}>Loading ticket…</p>}
         {tickets.error && <QueueNotice message={tickets.error} retry={tickets.missing ? undefined : refresh} />}

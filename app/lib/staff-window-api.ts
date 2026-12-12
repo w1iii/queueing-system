@@ -38,6 +38,7 @@ const windowCommands = {
   occupy: "occupy_window",
   release: "vacate_window",
   "call-next": "call_next_window",
+  "take-over": "take_over_queue_window",
 } as const;
 
 export async function commandWindow(request: Request, { params }: WindowContext) {
@@ -45,8 +46,8 @@ export async function commandWindow(request: Request, { params }: WindowContext)
     const { user, db } = await authenticate(request);
     const windowId = readBigintId((await params).id, "windowId");
     const { action } = await readJson(request);
-    if (action !== "occupy" && action !== "release" && action !== "call-next") {
-      throw new QueueApiError(400, "invalid_action", "Use occupy, release, or call-next.");
+    if (action !== "occupy" && action !== "release" && action !== "call-next" && action !== "take-over") {
+      throw new QueueApiError(400, "invalid_action", "Choose a supported window action.");
     }
     await enforceRateLimit(db, `window:${action}:staff:${user.id}`, 30);
     const { error } = await db.rpc(windowCommands[action], { p_window: windowId, p_user: user.id });
